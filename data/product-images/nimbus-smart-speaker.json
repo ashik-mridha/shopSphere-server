@@ -1,0 +1,57 @@
+{
+  "slug": "nimbus-smart-speaker",
+  "images": [
+    {
+      "file": "nimbus-smart-speaker-1.webp",
+      "width": 588,
+      "height": 350,
+      "alt": "Fabric-wrapped smart speaker with a white base on a grey ledge",
+      "title": "Fabric smart speaker",
+      "creator": "Owner-supplied",
+      "creatorUrl": "",
+      "source": "Owner",
+      "sourceUrl": "",
+      "license": "owner",
+      "licenseUrl": ""
+    },
+    {
+      "file": "nimbus-smart-speaker-2.webp",
+      "width": 960,
+      "height": 640,
+      "alt": "Compact black speaker on a kitchen counter beside a bowl of lemons",
+      "title": "Bluetooth Black",
+      "creator": "Matthew Henry",
+      "creatorUrl": "https://stocksnap.io/author/200",
+      "source": "Openverse",
+      "sourceUrl": "https://stocksnap.io/photo/bluetooth-black-DJFEUF4EV6",
+      "license": "cc0",
+      "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
+    },
+    {
+      "file": "nimbus-smart-speaker-3.webp",
+      "width": 1024,
+      "height": 683,
+      "alt": "Compact black wireless speaker on a white background",
+      "title": "Small bluetooth speaker",
+      "creator": "Unknown",
+      "creatorUrl": "",
+      "source": "Openverse",
+      "sourceUrl": "https://www.rawpixel.com/image/11524277/small-bluetooth-speaker",
+      "license": "cc0",
+      "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
+    },
+    {
+      "file": "nimbus-smart-speaker-4.webp",
+      "width": 1024,
+      "height": 683,
+      "alt": "Close-up of a compact black speaker with a blue status light on a wooden shelf",
+      "title": "Closeup of black bluetooth speaker",
+      "creator": "Unknown",
+      "creatorUrl": "",
+      "source": "Openverse",
+      "sourceUrl": "https://www.rawpixel.com/image/5975218/closeup-black-bluetooth-speaker",
+      "license": "cc0",
+      "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
+    }
+  ]
+}

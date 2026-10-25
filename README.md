@@ -7,7 +7,8 @@ Express 5 + MongoDB + Better Auth + Stripe Checkout (test mode).
 ```bash
 npm install
 cp .env.example .env      # fill in MONGODB_URI, BETTER_AUTH_SECRET, Stripe test keys
-npm run seed              # idempotent: categories, 24 products, coupons, FAQs, demo users, demo orders & reviews
+npm run catalog:import    # products + categories from ../seed-data (see Catalog below)
+npm run seed              # idempotent: catalog + coupons, FAQs, demo users, demo orders & reviews
 npm run dev               # http://localhost:5000
 ```
 
@@ -56,7 +57,9 @@ Without Stripe keys the payment endpoints answer a clear `503`; the rest of the 
 |---|---|
 | `npm run dev` | nodemon |
 | `npm start` | production start |
-| `npm run seed` | idempotent seed (also writes product images into `../shopSphere/public/products`) |
+| `npm run seed` | idempotent seed: imports the catalog, then adds coupons, FAQs, demo users, orders and reviews |
+| `npm run catalog:import` | upsert `../seed-data` products/categories by slug (`-- --dry-run`, `-- --prune`) |
+| `npm run catalog:reset` | same as `catalog:import -- --prune` |
 
 ## API overview
 
@@ -112,3 +115,19 @@ Origins must match exactly: `https`, no trailing slash, same `www` / non-`www`.
 Local development: `BETTER_AUTH_URL=http://localhost:5000`, `CLIENT_URL=http://localhost:5173`, Google redirect URI `http://localhost:5000/api/auth/callback/google`.
 
 If you must keep the API on a different site, set `BETTER_AUTH_URL` to the API URL and set `VITE_API_URL` to it; cookies become `SameSite=None; Secure`, but browsers that block third-party cookies (Safari, private windows) will lose the session.
+
+## Catalog (products and categories)
+
+Products and categories live in `../seed-data/products.json` and `categories.json` (extended JSON). Photos are absolute `https` URLs (Unsplash, Flickr, StockSnap); nothing is stored locally.
+
+```bash
+npm run catalog:import -- --dry-run   # prints the database name and what would be inserted/updated, writes nothing
+npm run catalog:import                # upsert by slug
+npm run catalog:import -- --prune     # additionally ARCHIVE products that are not in the catalog
+```
+
+- **Upsert by slug**, idempotent: a second run reports `unchanged` for everything and touches no document.
+- Live shop data is never overwritten: `_id`, `stock`, `sold`, `rating`, `reviewCount` and `createdAt` are only written when a product is first inserted.
+- Everything else in the JSON (title, price, images, `imageAlts`, `imageCredits`, specs, highlights, tags...) is applied, and the file is validated first (https images, known category, unique slug); a bad catalog aborts before any write.
+- After the import it lists products that are not part of the catalog (old dummy records, drafts, legacy single-product data) and whether orders/reviews reference them. `--prune` only sets `status: "archived"` (reversible, nothing is deleted, orders keep working). The storefront and API only ever return `status: "active"` products.
+- `npm run seed` runs the same import first, then adds demo users/orders/reviews on top.

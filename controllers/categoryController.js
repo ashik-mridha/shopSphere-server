@@ -11,7 +11,7 @@ export async function getCategories(req, res) {
     const [categories, counts] = await Promise.all([
         col(req, "categories").find({}).sort({ name: 1 }).toArray(),
         col(req, "products")
-            .aggregate([{ $match: { status: { $ne: "draft" } } }, { $group: { _id: "$category", count: { $sum: 1 } } }])
+            .aggregate([{ $match: { status: "active" } }, { $group: { _id: "$category", count: { $sum: 1 } } }])
             .toArray(),
     ]);
     const countBySlug = new Map(counts.map((c) => [c._id, c.count]));

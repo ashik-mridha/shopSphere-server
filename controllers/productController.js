@@ -1,6 +1,25 @@
+import { ObjectId } from "mongodb";
 import { z } from "zod";
 import { patchSchema } from "../lib/zodUtils.js";
 import { HttpError, col, escapeRegex, pageMeta, parsePagination, round2, slugify, toObjectId, isObjectId } from "../lib/http.js";
+
+// Catalog photos live on external hosts (Unsplash, Flickr, StockSnap...), so images are absolute https URLs.
+const httpsUrl = z
+    .string()
+    .trim()
+    .max(1000)
+    .url("Enter a valid URL")
+    .refine((u) => u.startsWith("https://"), "Image URLs must start with https://");
+
+// imageCredits[i] belongs to images[i]; null = no attribution required (e.g. Unsplash)
+const imageCredit = z
+    .object({
+        creator: z.string().trim().min(1).max(120),
+        license: z.string().trim().max(60).optional().default(""),
+        sourceUrl: httpsUrl.optional(),
+        title: z.string().trim().max(160).optional(),
+    })
+    .nullable();
 
 export const productSchema = z.object({
     title: z.string().trim().min(2).max(160),
@@ -9,8 +28,10 @@ export const productSchema = z.object({
     compareAtPrice: z.number().min(0).max(1_000_000).nullish(),
     category: z.string().trim().min(1).max(80),
     brand: z.string().trim().max(80).optional().default(""),
-    image: z.string().trim().min(1).max(500),
-    images: z.array(z.string().trim().min(1).max(500)).max(10).optional().default([]),
+    image: httpsUrl,
+    images: z.array(httpsUrl).max(10).optional().default([]),
+    imageAlts: z.array(z.string().trim().max(200)).max(10).optional().default([]),
+    imageCredits: z.array(imageCredit).max(10).optional().default([]),
     stock: z.number().int().min(0).max(1_000_000),
     sku: z.string().trim().max(60).optional().default(""),
     specs: z
@@ -18,17 +39,20 @@ export const productSchema = z.object({
         .max(20)
         .optional()
         .default([]),
+    highlights: z.array(z.string().trim().min(1).max(160)).max(6).optional().default([]),
+    tags: z.array(z.string().trim().min(1).max(40)).max(10).optional().default([]),
     colors: z.array(z.string().trim().min(1).max(30)).max(12).optional().default([]),
     sizes: z.array(z.string().trim().min(1).max(30)).max(12).optional().default([]),
     featured: z.boolean().optional().default(false),
     isNew: z.boolean().optional().default(false),
-    status: z.enum(["active", "draft"]).optional().default("active"),
+    status: z.enum(["active", "draft", "archived"]).optional().default("active"),
 });
 
 export const productUpdateSchema = patchSchema(productSchema);
 
 export const listQuerySchema = z.object({
     q: z.string().trim().max(100).optional(),
+    ids: z.string().regex(/^[a-f\d]{24}(,[a-f\d]{24}){0,7}$/i, "ids must be up to 8 comma-separated product ids").optional(),
     category: z.string().trim().max(80).optional(),
     brand: z.string().trim().max(80).optional(),
     minPrice: z.coerce.number().min(0).optional(),
@@ -41,7 +65,7 @@ export const listQuerySchema = z.object({
     inStock: z.enum(["true", "false"]).optional(),
     page: z.coerce.number().int().min(1).optional(),
     limit: z.coerce.number().int().min(1).max(100).optional(),
-    status: z.enum(["active", "draft", "all"]).optional(),
+    status: z.enum(["active", "draft", "archived", "all"]).optional(),
 });
 
 const SORTS = {
@@ -81,14 +105,16 @@ async function uniqueSlug(products, title, excludeId) {
 
 export function buildProductFilter(q, { admin = false } = {}) {
     const filter = {};
-    if (!admin || !q.status || q.status === "active") filter.status = { $ne: "draft" };
-    if (admin && q.status === "draft") filter.status = "draft";
+    // the storefront only ever sees active products; admins can look at drafts / archived / everything
+    filter.status = "active";
+    if (admin && ["draft", "archived"].includes(q.status)) filter.status = q.status;
     if (admin && q.status === "all") delete filter.status;
 
     if (q.q) {
         const rx = new RegExp(escapeRegex(q.q), "i");
-        filter.$or = [{ title: rx }, { brand: rx }, { category: rx }, { description: rx }, { sku: rx }];
+        filter.$or = [{ title: rx }, { brand: rx }, { category: rx }, { description: rx }, { sku: rx }, { tags: rx }];
     }
+    if (q.ids) filter._id = { $in: q.ids.split(",").map((id) => new ObjectId(id)) };
     if (q.category) filter.category = q.category;
     if (q.brand) filter.brand = q.brand;
     if (q.minPrice != null || q.maxPrice != null) {
@@ -125,7 +151,7 @@ export async function getProduct(req, res) {
     const { idOrSlug } = req.params;
     const filter = isObjectId(idOrSlug) ? { _id: toObjectId(idOrSlug) } : { slug: idOrSlug };
     const product = await col(req, "products").findOne(filter);
-    if (!product || (product.status === "draft" && req.user?.role !== "admin")) {
+    if (!product || (product.status !== "active" && req.user?.role !== "admin")) {
         throw new HttpError(404, "Product not found");
     }
     res.json({ success: true, data: product });
@@ -134,11 +160,11 @@ export async function getProduct(req, res) {
 export async function getRelated(req, res) {
     const products = col(req, "products");
     const filter = isObjectId(req.params.idOrSlug) ? { _id: toObjectId(req.params.idOrSlug) } : { slug: req.params.idOrSlug };
-    const product = await products.findOne(filter, { projection: { category: 1 } });
+    const product = await products.findOne({ ...filter, status: "active" }, { projection: { category: 1 } });
     if (!product) throw new HttpError(404, "Product not found");
 
     const related = await products
-        .find({ category: product.category, _id: { $ne: product._id }, status: { $ne: "draft" } })
+        .find({ category: product.category, _id: { $ne: product._id }, status: "active" })
         .sort({ rating: -1, sold: -1 })
         .limit(4)
         .toArray();
@@ -148,10 +174,10 @@ export async function getRelated(req, res) {
 export async function getFilterMeta(req, res) {
     const products = col(req, "products");
     const [brands, range] = await Promise.all([
-        products.distinct("brand", { status: { $ne: "draft" }, brand: { $ne: "" } }),
+        products.distinct("brand", { status: "active", brand: { $ne: "" } }),
         products
             .aggregate([
-                { $match: { status: { $ne: "draft" } } },
+                { $match: { status: "active" } },
                 { $group: { _id: null, min: { $min: "$price" }, max: { $max: "$price" } } },
             ])
             .toArray(),

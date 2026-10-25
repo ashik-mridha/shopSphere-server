@@ -1,0 +1,57 @@
+{
+  "slug": "felt-card-holder-wallet",
+  "images": [
+    {
+      "file": "felt-card-holder-wallet-1.webp",
+      "width": 700,
+      "height": 350,
+      "alt": "Black felt card holder with contrast stitching on a textured surface with warm bokeh lights",
+      "title": "Owner photo",
+      "creator": "Owner-supplied",
+      "creatorUrl": "",
+      "source": "Owner",
+      "sourceUrl": "",
+      "license": "owner",
+      "licenseUrl": ""
+    },
+    {
+      "file": "felt-card-holder-wallet-2.webp",
+      "width": 1024,
+      "height": 683,
+      "alt": "Open leather bifold wallet with card slots and a coin pocket on a white background",
+      "title": "Empty wallet",
+      "creator": "Unknown",
+      "creatorUrl": "",
+      "source": "Openverse",
+      "sourceUrl": "https://www.rawpixel.com/image/5920849/empty-wallet-free-public-domain-cc0-image",
+      "license": "cc0",
+      "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
+    },
+    {
+      "file": "felt-card-holder-wallet-3.webp",
+      "width": 1024,
+      "height": 768,
+      "alt": "Several bank cards slotted into a black leather wallet",
+      "title": "Free banking cards, debit, credit",
+      "creator": "Unknown",
+      "creatorUrl": "",
+      "source": "Openverse",
+      "sourceUrl": "https://www.rawpixel.com/image/5904995/free-banking-cards-debit-credit-wallet",
+      "license": "cc0",
+      "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
+    },
+    {
+      "file": "felt-card-holder-wallet-4.webp",
+      "width": 1200,
+      "height": 900,
+      "alt": "Slim dark card wallet photographed on a white surface",
+      "title": "ZNAP Kartenetui (Slimpuro) 05.jpg",
+      "creator": "www.kartenetui.info",
+      "creatorUrl": "",
+      "source": "Wikimedia Commons",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:ZNAP_Kartenetui_(Slimpuro)_05.jpg",
+      "license": "by",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0"
+    }
+  ]
+}

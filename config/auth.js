@@ -19,6 +19,13 @@ if (env.isProd && /localhost|127\.0\.0\.1/.test(env.authUrl)) {
     console.warn("BETTER_AUTH_URL points to localhost in production: sign-in and Google callbacks will fail.");
 }
 
+if (env.isProd && !sameSite) {
+    console.warn(
+        "BETTER_AUTH_URL and CLIENT_URL are different origins: auth cookies are third-party, so browsers that block them " +
+            "will fail sign-in and Google login (state_mismatch). Recommended: BETTER_AUTH_URL = CLIENT_URL, frontend VITE_API_URL empty, /api/* rewritten to this server."
+    );
+}
+
 const hasGoogle = Boolean(env.googleClientId && env.googleClientSecret);
 
 export const auth = betterAuth({

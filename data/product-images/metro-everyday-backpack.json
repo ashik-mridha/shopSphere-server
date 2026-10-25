@@ -1,0 +1,44 @@
+{
+  "slug": "metro-everyday-backpack",
+  "images": [
+    {
+      "file": "metro-everyday-backpack-1.webp",
+      "width": 1200,
+      "height": 1798,
+      "alt": "Dark everyday backpack with a front pocket and a small leather patch, front view",
+      "title": "OutDoor 2018, Friedrichshafen (1X7A0437).jpg",
+      "creator": "Matti Blume",
+      "creatorUrl": "",
+      "source": "Wikimedia Commons",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:OutDoor_2018,_Friedrichshafen_(1X7A0437).jpg",
+      "license": "by-sa",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0"
+    },
+    {
+      "file": "metro-everyday-backpack-2.webp",
+      "width": 1200,
+      "height": 1200,
+      "alt": "Black roll-top style backpack with buckle straps and a front panel",
+      "title": "Wikimedia swag backpack.jpg",
+      "creator": "Kaartic",
+      "creatorUrl": "",
+      "source": "Wikimedia Commons",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Wikimedia_swag_backpack.jpg",
+      "license": "by-sa",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0"
+    },
+    {
+      "file": "metro-everyday-backpack-3.webp",
+      "width": 1200,
+      "height": 1788,
+      "alt": "Grey commuter backpack with reflective trim on a white background",
+      "title": "Thomas Matthew Crooks rifle and backpack.jpg",
+      "creator": "FBI",
+      "creatorUrl": "",
+      "source": "Wikimedia Commons",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Thomas_Matthew_Crooks_rifle_and_backpack.jpg",
+      "license": "pdm",
+      "licenseUrl": "https://creativecommons.org/publicdomain/mark/1.0/"
+    }
+  ]
+}

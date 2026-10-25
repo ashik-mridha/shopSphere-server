@@ -1,0 +1,57 @@
+{
+  "slug": "guardian-wifi-security-camera",
+  "images": [
+    {
+      "file": "guardian-wifi-security-camera-1.webp",
+      "width": 1200,
+      "height": 900,
+      "alt": "White compact Wi-Fi home security camera on a round stand, black background",
+      "title": "YI 1080P Home Camera Photo.jpg",
+      "creator": "DeanBarrington",
+      "creatorUrl": "",
+      "source": "Wikimedia Commons",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:YI_1080P_Home_Camera_Photo.jpg",
+      "license": "by-sa",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0"
+    },
+    {
+      "file": "guardian-wifi-security-camera-2.webp",
+      "width": 1200,
+      "height": 1530,
+      "alt": "White indoor Wi-Fi security camera with infrared LEDs mounted on a wall bracket",
+      "title": "Lorex easy connect ip camera.jpg",
+      "creator": "Kingrattus at English Wikipedia",
+      "creatorUrl": "",
+      "source": "Wikimedia Commons",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Lorex_easy_connect_ip_camera.jpg",
+      "license": "pdm",
+      "licenseUrl": "https://creativecommons.org/publicdomain/mark/1.0/"
+    },
+    {
+      "file": "guardian-wifi-security-camera-3.webp",
+      "width": 1200,
+      "height": 884,
+      "alt": "Compact indoor network cameras photographed from several angles",
+      "title": "Acti ip cameras.png",
+      "creator": "Bungle",
+      "creatorUrl": "",
+      "source": "Wikimedia Commons",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Acti_ip_cameras.png",
+      "license": "by-sa",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0"
+    },
+    {
+      "file": "guardian-wifi-security-camera-4.webp",
+      "width": 1200,
+      "height": 857,
+      "alt": "White dome network camera with its Ethernet cable",
+      "title": "Axis ip dome cameras.png",
+      "creator": "Bungle",
+      "creatorUrl": "",
+      "source": "Wikimedia Commons",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Axis_ip_dome_cameras.png",
+      "license": "by-sa",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0"
+    }
+  ]
+}

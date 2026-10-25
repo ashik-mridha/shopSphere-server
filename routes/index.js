@@ -26,12 +26,13 @@ router.get("/products", validate(products.listQuerySchema, "query"), products.ge
 router.get("/products/meta/filters", products.getFilterMeta);
 router.get("/products/:idOrSlug", optionalAuth, products.getProduct);
 router.get("/products/:idOrSlug/related", products.getRelated);
-router.get("/products/:idOrSlug/reviews", reviews.getProductReviews);
+router.get("/products/:idOrSlug/reviews", optionalAuth, validate(reviews.reviewListQuerySchema, "query"), reviews.getProductReviews);
 router.get("/products/:idOrSlug/reviews/eligibility", optionalAuth, reviews.getReviewEligibility);
 router.post("/products/:idOrSlug/reviews", requireAuth, validate(reviews.reviewSchema), reviews.createReview);
 
 router.get("/categories", categories.getCategories);
 router.get("/reviews/featured", reviews.getFeaturedReviews);
+router.post("/reviews/:id/helpful", requireAuth, reviews.toggleHelpful);
 router.get("/coupons/public", cart.getPublicCoupons);
 router.get("/faqs", engagement.getFaqs);
 router.get("/stats/public", stats.getPublicStats);

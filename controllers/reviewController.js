@@ -7,6 +7,25 @@ export const reviewSchema = z.object({
     comment: z.string().trim().min(10, "Please write at least 10 characters").max(2000),
 });
 
+export const reviewListQuerySchema = z.object({
+    sort: z.enum(["newest", "highest", "lowest", "helpful"]).optional().default("newest"),
+    page: z.coerce.number().int().min(1).optional(),
+    limit: z.coerce.number().int().min(1).max(30).optional(),
+});
+
+const REVIEW_SORTS = {
+    newest: { createdAt: -1 },
+    highest: { rating: -1, createdAt: -1 },
+    lowest: { rating: 1, createdAt: -1 },
+    helpful: { helpfulCount: -1, createdAt: -1 },
+};
+
+// helpfulBy (voter ids) never leaves the server; clients get a count and their own vote state.
+const publicReview = (review, viewerId) => {
+    const { helpfulBy = [], ...rest } = review; // eslint-disable-line no-unused-vars
+    return { ...rest, helpfulCount: review.helpfulCount || 0, viewerVoted: viewerId ? helpfulBy.includes(viewerId) : false };
+};
+
 export const reviewModerationSchema = z.object({ status: z.enum(["approved", "hidden"]) });
 
 async function resolveProduct(req) {
@@ -36,12 +55,13 @@ const hasPurchased = (db, userId, productId) =>
 
 export async function getProductReviews(req, res) {
     const product = await resolveProduct(req);
-    const { page, limit, skip } = parsePagination(req.query, { defaultLimit: 6, maxLimit: 30 });
+    const { sort, page: qPage, limit: qLimit } = req.valid.query;
+    const { page, limit, skip } = parsePagination({ page: qPage, limit: qLimit }, { defaultLimit: 6, maxLimit: 30 });
     const reviews = col(req, "reviews");
     const filter = { productId: product._id, status: "approved" };
 
     const [items, total, dist] = await Promise.all([
-        reviews.find(filter).sort({ createdAt: -1 }).skip(skip).limit(limit).toArray(),
+        reviews.find(filter).sort(REVIEW_SORTS[sort]).skip(skip).limit(limit).toArray(),
         reviews.countDocuments(filter),
         reviews.aggregate([{ $match: filter }, { $group: { _id: "$rating", count: { $sum: 1 } } }]).toArray(),
     ]);
@@ -50,8 +70,38 @@ export async function getProductReviews(req, res) {
     dist.forEach((d) => {
         distribution[d._id] = d.count;
     });
+    const count = Object.values(distribution).reduce((a, b) => a + b, 0);
+    const sum = Object.entries(distribution).reduce((a, [star, n]) => a + Number(star) * n, 0);
 
-    res.json({ success: true, data: items, distribution, pagination: pageMeta(total, page, limit) });
+    res.json({
+        success: true,
+        data: items.map((r) => publicReview(r, req.user?.id)),
+        distribution,
+        summary: { average: count ? Math.round((sum / count) * 10) / 10 : 0, count },
+        pagination: pageMeta(total, page, limit),
+    });
+}
+
+// POST /api/reviews/:id/helpful – toggles the signed-in user's helpful vote (one vote per user)
+export async function toggleHelpful(req, res) {
+    const _id = toObjectId(req.params.id, "review ID");
+    const reviews = col(req, "reviews");
+    const review = await reviews.findOne({ _id, status: "approved" });
+    if (!review) throw new HttpError(404, "Review not found");
+    if (review.userId === req.user.id) throw new HttpError(400, "You cannot vote on your own review.");
+
+    const voted = (review.helpfulBy || []).includes(req.user.id);
+    // Conditional updates keep the count exact even when the same user double-clicks.
+    const updated = await reviews.findOneAndUpdate(
+        voted ? { _id, helpfulBy: req.user.id } : { _id, helpfulBy: { $ne: req.user.id } },
+        voted ? { $pull: { helpfulBy: req.user.id }, $inc: { helpfulCount: -1 } } : { $addToSet: { helpfulBy: req.user.id }, $inc: { helpfulCount: 1 } },
+        { returnDocument: "after" }
+    );
+    const current = updated || (await reviews.findOne({ _id }));
+    res.json({
+        success: true,
+        data: { helpfulCount: Math.max(0, current.helpfulCount || 0), viewerVoted: (current.helpfulBy || []).includes(req.user.id) },
+    });
 }
 
 export async function getReviewEligibility(req, res) {
@@ -103,7 +153,7 @@ export async function getFeaturedReviews(req, res) {
         .sort({ rating: -1, createdAt: -1 })
         .limit(6)
         .toArray();
-    res.json({ success: true, data: items });
+    res.json({ success: true, data: items.map((r) => publicReview(r)) });
 }
 
 // ---- admin moderation ----

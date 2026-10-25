@@ -1,0 +1,57 @@
+{
+  "slug": "brew-master-pour-over-kettle",
+  "images": [
+    {
+      "file": "brew-master-pour-over-kettle-1.webp",
+      "width": 1200,
+      "height": 900,
+      "alt": "Stainless steel gooseneck pour-over kettle with a black handle on a wooden shelf",
+      "title": "Hario Buono V60 drip kettle.jpg",
+      "creator": "Fumikas Sagisavas",
+      "creatorUrl": "",
+      "source": "Wikimedia Commons",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Hario_Buono_V60_drip_kettle.jpg",
+      "license": "cc0",
+      "licenseUrl": "http://creativecommons.org/publicdomain/zero/1.0/deed.en"
+    },
+    {
+      "file": "brew-master-pour-over-kettle-2.webp",
+      "width": 1024,
+      "height": 693,
+      "alt": "Stainless steel gooseneck kettle beside a wooden board and scattered coffee beans",
+      "title": "Gooseneck Kettle and Whole Coffee Beans",
+      "creator": "markolaz",
+      "creatorUrl": "https://www.flickr.com/photos/195403219@N08",
+      "source": "Openverse",
+      "sourceUrl": "https://www.flickr.com/photos/195403219@N08/52139170224",
+      "license": "by",
+      "licenseUrl": "https://creativecommons.org/licenses/by/2.0/"
+    },
+    {
+      "file": "brew-master-pour-over-kettle-3.webp",
+      "width": 1024,
+      "height": 855,
+      "alt": "Stainless steel gooseneck kettle with steam on a stovetop",
+      "title": "Heating up Water in Gooseneck Kettle on Stove",
+      "creator": "markolaz",
+      "creatorUrl": "https://www.flickr.com/photos/195403219@N08",
+      "source": "Openverse",
+      "sourceUrl": "https://www.flickr.com/photos/195403219@N08/52135222918",
+      "license": "by",
+      "licenseUrl": "https://creativecommons.org/licenses/by/2.0/"
+    },
+    {
+      "file": "brew-master-pour-over-kettle-4.webp",
+      "width": 727,
+      "height": 1023,
+      "alt": "Silver gooseneck kettle next to a heart made of coffee beans and grounds",
+      "title": "Gooseneck Kettle next to Heart shape of whole coffee beans and ground coffee",
+      "creator": "markolaz",
+      "creatorUrl": "https://www.flickr.com/photos/195403219@N08",
+      "source": "Openverse",
+      "sourceUrl": "https://www.flickr.com/photos/195403219@N08/52139569650",
+      "license": "by",
+      "licenseUrl": "https://creativecommons.org/licenses/by/2.0/"
+    }
+  ]
+}

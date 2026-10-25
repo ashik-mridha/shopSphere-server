@@ -1,0 +1,57 @@
+{
+  "slug": "chrono-minimal-watch",
+  "images": [
+    {
+      "file": "chrono-minimal-watch-1.webp",
+      "width": 1200,
+      "height": 800,
+      "alt": "Minimalist silver wristwatch with a plain white dial and date window",
+      "title": "Wristwatch Prologue.jpg",
+      "creator": "Anton Ehrola",
+      "creatorUrl": "",
+      "source": "Wikimedia Commons",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Wristwatch_Prologue.jpg",
+      "license": "by-sa",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0"
+    },
+    {
+      "file": "chrono-minimal-watch-2.webp",
+      "width": 1200,
+      "height": 1202,
+      "alt": "Clean white-dial wristwatch with a black leather strap resting on a cushion",
+      "title": "Mondaine Classic A669.30008.16SBO watch.jpg",
+      "creator": "DimiTalen",
+      "creatorUrl": "",
+      "source": "Wikimedia Commons",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Mondaine_Classic_A669.30008.16SBO_watch.jpg",
+      "license": "cc0",
+      "licenseUrl": "http://creativecommons.org/publicdomain/zero/1.0/deed.en"
+    },
+    {
+      "file": "chrono-minimal-watch-3.webp",
+      "width": 1200,
+      "height": 800,
+      "alt": "Steel chronograph wristwatch with a black leather strap on a dark wooden table",
+      "title": "Fashion-wristwatch-time-watch (24217032812).jpg",
+      "creator": "www.Pixel.la Free Stock Photos",
+      "creatorUrl": "",
+      "source": "Wikimedia Commons",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Fashion-wristwatch-time-watch_(24217032812).jpg",
+      "license": "cc0",
+      "licenseUrl": "http://creativecommons.org/publicdomain/zero/1.0/deed.en"
+    },
+    {
+      "file": "chrono-minimal-watch-4.webp",
+      "width": 1200,
+      "height": 1808,
+      "alt": "Slim gold-tone wristwatch with a champagne dial and a bracelet strap",
+      "title": "Sonata wrist watch.jpg",
+      "creator": "Joydeep",
+      "creatorUrl": "",
+      "source": "Wikimedia Commons",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Sonata_wrist_watch.jpg",
+      "license": "by-sa",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0"
+    }
+  ]
+}

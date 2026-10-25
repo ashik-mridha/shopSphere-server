@@ -1,0 +1,57 @@
+{
+  "slug": "zenbook-air-14-laptop",
+  "images": [
+    {
+      "file": "zenbook-air-14-laptop-1.webp",
+      "width": 606,
+      "height": 404,
+      "alt": "Slim silver laptop with a miniature shopping cart holding parcels on the keyboard",
+      "title": "Laptop with miniature shopping cart",
+      "creator": "Owner-supplied",
+      "creatorUrl": "",
+      "source": "Owner",
+      "sourceUrl": "",
+      "license": "owner",
+      "licenseUrl": ""
+    },
+    {
+      "file": "zenbook-air-14-laptop-2.webp",
+      "width": 960,
+      "height": 640,
+      "alt": "Silver laptop open on a light wooden desk",
+      "title": "Laptop Computer",
+      "creator": "Kari Shea",
+      "creatorUrl": "https://stocksnap.io/author/29370",
+      "source": "Openverse",
+      "sourceUrl": "https://stocksnap.io/photo/laptop-computer-ARKITT7DVA",
+      "license": "cc0",
+      "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
+    },
+    {
+      "file": "zenbook-air-14-laptop-3.webp",
+      "width": 960,
+      "height": 658,
+      "alt": "Silver laptop on a table beside a bowl of oranges and glasses",
+      "title": "Laptop Computer",
+      "creator": "Piotr Lohunko",
+      "creatorUrl": "https://stocksnap.io/author/5678",
+      "source": "Openverse",
+      "sourceUrl": "https://stocksnap.io/photo/laptop-computer-GEO0HH5KL9",
+      "license": "cc0",
+      "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
+    },
+    {
+      "file": "zenbook-air-14-laptop-4.webp",
+      "width": 960,
+      "height": 640,
+      "alt": "Silver laptop open on a desk seen from above",
+      "title": "Laptop Computer",
+      "creator": "Marc Chouinard",
+      "creatorUrl": "https://twitter.com/codingdog",
+      "source": "Openverse",
+      "sourceUrl": "https://stocksnap.io/photo/laptop-computer-54B2TTIV9T",
+      "license": "cc0",
+      "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
+    }
+  ]
+}

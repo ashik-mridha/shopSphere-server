@@ -7,7 +7,9 @@
     "start": "node index.js",
     "seed": "node scripts/seed.js",
     "build": "echo \"No build step for the API\"",
-    "make-admin": "node scripts/make-admin.js"
+    "make-admin": "node scripts/make-admin.js",
+    "catalog:import": "node scripts/import-catalog.js",
+    "catalog:reset": "node scripts/import-catalog.js --prune"
   },
   "keywords": [],
   "author": "",

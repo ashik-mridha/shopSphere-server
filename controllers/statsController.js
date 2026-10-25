@@ -6,7 +6,7 @@ const PAID = { paymentStatus: "paid", ...LIVE };
 export async function getPublicStats(req, res) {
     const db = req.app.locals.db;
     const [products, categories, customers, reviews, ratingAgg, delivered] = await Promise.all([
-        db.collection("products").countDocuments({ status: { $ne: "draft" } }),
+        db.collection("products").countDocuments({ status: "active" }),
         db.collection("categories").countDocuments({}),
         db.collection("user").countDocuments({}),
         db.collection("reviews").countDocuments({ status: "approved" }),
