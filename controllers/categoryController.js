@@ -27,7 +27,13 @@ export async function createCategory(req, res) {
     if (!slug) throw new HttpError(400, "Category name is invalid.");
 
     const doc = { ...body, slug, createdAt: new Date() };
-    const result = await col(req, "categories").insertOne(doc);
+    let result;
+    try {
+        result = await col(req, "categories").insertOne(doc);
+    } catch (error) {
+        if (error.code === 11000) throw new HttpError(409, "A category with this name already exists.");
+        throw error;
+    }
     res.status(201).json({ success: true, message: "Category created", data: { ...doc, _id: result.insertedId } });
 }
 

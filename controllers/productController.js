@@ -108,7 +108,7 @@ export function buildProductFilter(q, { admin = false } = {}) {
     // the storefront only ever sees active products; admins can look at drafts / archived / everything
     filter.status = "active";
     if (admin && ["draft", "archived"].includes(q.status)) filter.status = q.status;
-    if (admin && q.status === "all") delete filter.status;
+    if (admin && (q.status === undefined || q.status === "all")) delete filter.status;
 
     if (q.q) {
         const rx = new RegExp(escapeRegex(q.q), "i");
@@ -130,22 +130,27 @@ export function buildProductFilter(q, { admin = false } = {}) {
     return filter;
 }
 
-async function listProducts(req, res, { admin }) {
+async function listProducts(req, res, { admin, seller = false }) {
     const q = req.valid.query;
     const { page, limit, skip } = parsePagination(q, { defaultLimit: 12, maxLimit: 100 });
     const products = col(req, "products");
-    const filter = buildProductFilter(q, { admin });
+    const filter = {
+        ...buildProductFilter(q, { admin }),
+        ...(seller && { sellerId: req.user.id }),
+    };
 
     const [items, total] = await Promise.all([
         products.find(filter).sort(SORTS[q.sort]).skip(skip).limit(limit).toArray(),
         products.countDocuments(filter),
     ]);
 
-    res.json({ success: true, data: items, pagination: pageMeta(total, page, limit) });
+    const data = admin ? items : items.map(({ sellerId: _sellerId, reservedStock: _reservedStock, ...product }) => product);
+    res.json({ success: true, data, pagination: pageMeta(total, page, limit) });
 }
 
 export const getProducts = (req, res) => listProducts(req, res, { admin: false });
 export const getAdminProducts = (req, res) => listProducts(req, res, { admin: true });
+export const getSellerProducts = (req, res) => listProducts(req, res, { admin: true, seller: true });
 
 export async function getProduct(req, res) {
     const { idOrSlug } = req.params;
@@ -154,7 +159,9 @@ export async function getProduct(req, res) {
     if (!product || (product.status !== "active" && req.user?.role !== "admin")) {
         throw new HttpError(404, "Product not found");
     }
-    res.json({ success: true, data: product });
+    if (req.user?.role === "admin") return res.json({ success: true, data: product });
+    const { sellerId: _sellerId, reservedStock: _reservedStock, ...publicProduct } = product;
+    res.json({ success: true, data: publicProduct });
 }
 
 export async function getRelated(req, res) {
@@ -168,7 +175,10 @@ export async function getRelated(req, res) {
         .sort({ rating: -1, sold: -1 })
         .limit(4)
         .toArray();
-    res.json({ success: true, data: related });
+    res.json({
+        success: true,
+        data: related.map(({ sellerId: _sellerId, reservedStock: _reservedStock, ...product }) => product),
+    });
 }
 
 export async function getFilterMeta(req, res) {
@@ -201,6 +211,7 @@ export async function createProduct(req, res) {
 
     const doc = {
         ...withDiscount(body),
+        ...(req.user.role === "seller" && { sellerId: req.user.id }),
         slug: await uniqueSlug(products, body.title),
         rating: 0,
         reviewCount: 0,
@@ -217,7 +228,10 @@ export async function createProduct(req, res) {
 export async function updateProduct(req, res) {
     const products = col(req, "products");
     const _id = toObjectId(req.params.id, "product ID");
-    const existing = await products.findOne({ _id });
+    const existing = await products.findOne({
+        _id,
+        ...(req.user.role === "seller" && { sellerId: req.user.id }),
+    });
     if (!existing) throw new HttpError(404, "Product not found");
 
     const body = req.valid.body;
@@ -242,8 +256,21 @@ export async function updateProduct(req, res) {
 
 export async function deleteProduct(req, res) {
     const _id = toObjectId(req.params.id, "product ID");
-    const result = await col(req, "products").deleteOne({ _id });
-    if (!result.deletedCount) throw new HttpError(404, "Product not found");
+    const products = col(req, "products");
+    const ownerFilter = {
+        _id,
+        ...(req.user.role === "seller" && { sellerId: req.user.id }),
+    };
+    const result = await products.deleteOne({
+        ...ownerFilter,
+        $or: [{ reservedStock: { $lte: 0 } }, { reservedStock: { $exists: false } }],
+    });
+    if (!result.deletedCount) {
+        const existing = await products.findOne(ownerFilter, { projection: { reservedStock: 1 } });
+        if (!existing) throw new HttpError(404, "Product not found");
+        if (existing.reservedStock > 0) throw new HttpError(409, "This product cannot be deleted while a checkout is in progress.");
+        throw new HttpError(409, "Product changed while it was being deleted. Please try again.");
+    }
     await Promise.all([
         col(req, "reviews").deleteMany({ productId: _id }),
         col(req, "wishlists").updateMany({}, { $pull: { productIds: _id } }),

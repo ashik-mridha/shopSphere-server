@@ -4,7 +4,8 @@ import { env } from "../config/env.js";
 import { HttpError, col, toObjectId, toCents } from "../lib/http.js";
 import { computeQuote, cartItemSchema } from "../lib/pricing.js";
 import { addressSchema } from "./addressController.js";
-import { fulfillOrder, generateOrderNumber, markExpired, markPaymentFailed, markRefunded } from "../lib/orders.js";
+import { publicCustomerOrder } from "./orderController.js";
+import { fulfillOrder, generateOrderNumber, markExpired, markPaymentFailed, markRefunded, reserveInventory, releaseInventory } from "../lib/orders.js";
 import { getStripe } from "../lib/stripe.js";
 
 export const checkoutSchema = z.object({
@@ -39,12 +40,14 @@ export async function createCheckoutSession(req, res) {
         customer: { name: shippingAddress.fullName, email: req.user.email, phone: shippingAddress.phone },
         items: quote.lines.map((l) => ({
             productId: new ObjectId(l.productId),
+            ...(l.sellerId && { sellerId: l.sellerId }),
             title: l.title,
             image: l.image,
             variant: l.variant,
             unitPrice: l.unitPrice,
             quantity: l.quantity,
             lineTotal: l.lineTotal,
+            fulfillmentStatus: "pending_payment",
         })),
         subtotal: quote.subtotal,
         discount: quote.discount,
@@ -57,6 +60,7 @@ export async function createCheckoutSession(req, res) {
         paymentMethod: "stripe",
         paymentStatus: "pending",
         status: "pending_payment",
+        inventoryReserved: false,
         timeline: [{ status: "pending_payment", note: "Order created, waiting for payment", at: new Date() }],
         createdAt: new Date(),
         updatedAt: new Date(),
@@ -65,6 +69,8 @@ export async function createCheckoutSession(req, res) {
     const { insertedId } = await db.collection("orders").insertOne(orderDoc);
     const orderId = String(insertedId);
 
+    let session;
+    let inventoryReserved = false;
     try {
         const line_items = quote.lines.map((l) => ({
             quantity: l.quantity,
@@ -107,7 +113,7 @@ export async function createCheckoutSession(req, res) {
 
         const metadata = { orderId, userId: req.user.id };
 
-        const session = await stripe.checkout.sessions.create({
+        session = await stripe.checkout.sessions.create({
             mode: "payment",
             line_items,
             ...(discounts.length && { discounts }),
@@ -141,13 +147,44 @@ export async function createCheckoutSession(req, res) {
             expires_at: Math.floor(Date.now() / 1000) + 31 * 60,
             success_url: `${env.clientUrl}/checkout/success?session_id={CHECKOUT_SESSION_ID}`,
             cancel_url: `${env.clientUrl}/checkout/cancel?order_id=${orderId}`,
-        });
+        }, { idempotencyKey: `shopsphere_checkout_${orderId}` });
 
-        await db.collection("orders").updateOne({ _id: insertedId }, { $set: { stripeSessionId: session.id } });
+        const linked = await db.collection("orders").updateOne(
+            { _id: insertedId, paymentStatus: "pending" },
+            { $set: { stripeSessionId: session.id } }
+        );
+        if (!linked.modifiedCount) throw new HttpError(409, "Order changed before payment setup completed.");
+
+        await reserveInventory(db, quote.lines);
+        inventoryReserved = true;
+        const reservation = await db.collection("orders").updateOne(
+            { _id: insertedId, paymentStatus: "pending", stripeSessionId: session.id, inventoryReserved: false },
+            { $set: { inventoryReserved: true, reservationExpiresAt: new Date(session.expires_at * 1000) } }
+        );
+        if (!reservation.modifiedCount) throw new HttpError(409, "Order changed before inventory could be reserved.");
         res.status(201).json({ success: true, url: session.url, sessionId: session.id, orderId });
     } catch (err) {
-        // Never leave a dangling "pending" order if Stripe rejected the session.
-        await db.collection("orders").deleteOne({ _id: insertedId });
+        if (inventoryReserved) {
+            await releaseInventory(db, quote.lines);
+            await db.collection("orders").updateOne({ _id: insertedId }, { $set: { inventoryReserved: false } });
+        }
+        if (session) {
+            try {
+                await stripe.checkout.sessions.expire(session.id);
+                await markExpired(db, insertedId);
+            } catch (expireError) {
+                await db.collection("orders").updateOne(
+                    { _id: insertedId },
+                    { $set: { needsReview: true, inventoryReserved: false, updatedAt: new Date() } }
+                );
+                console.error("Could not expire an undisclosed Stripe checkout session:", expireError.message);
+            }
+        } else {
+            await db.collection("orders").updateOne(
+                { _id: insertedId, paymentStatus: "pending" },
+                { $set: { paymentStatus: "failed", status: "cancelled", updatedAt: new Date() } }
+            );
+        }
         if (err?.type?.startsWith("Stripe")) {
             console.error("Stripe session error:", err.message);
             throw new HttpError(502, "We could not start the payment. Please try again.");
@@ -166,13 +203,17 @@ export async function getSessionStatus(req, res) {
     if (!order) throw new HttpError(404, "Order not found for this payment session");
 
     // Ask Stripe directly so the page is correct even if the webhook is delayed (or not forwarded in local dev).
-    if (order.paymentStatus === "pending") {
+    if (["pending", "failed"].includes(order.paymentStatus)) {
         const session = await getStripe().checkout.sessions.retrieve(sessionId);
         if (session.payment_status === "paid") {
             const result = await fulfillOrder(db, order._id, {
                 paymentIntentId: typeof session.payment_intent === "string" ? session.payment_intent : session.payment_intent?.id,
                 amountTotal: session.amount_total,
                 currency: session.currency,
+                stripeSessionId: session.id,
+                clientReferenceId: session.client_reference_id,
+                userId: session.metadata?.userId,
+                mode: session.mode,
             });
             order = result.order || order;
         } else if (session.status === "expired") {
@@ -181,7 +222,7 @@ export async function getSessionStatus(req, res) {
         }
     }
 
-    res.json({ success: true, data: order });
+    res.json({ success: true, data: publicCustomerOrder(order) });
 }
 
 // POST /api/payments/webhook (raw body – mounted in app.js before express.json)
@@ -231,23 +272,40 @@ async function processEvent(db, event) {
                     paymentIntentId: typeof object.payment_intent === "string" ? object.payment_intent : object.payment_intent?.id,
                     amountTotal: object.amount_total,
                     currency: object.currency,
+                    stripeSessionId: object.id,
+                    clientReferenceId: object.client_reference_id,
+                    userId: object.metadata?.userId,
+                    mode: object.mode,
                 });
             }
             break;
 
         case "checkout.session.expired":
-            if (validOrderId) await markExpired(db, validOrderId);
+            if (validOrderId) {
+                const order = await db.collection("orders").findOne({
+                    _id: new ObjectId(validOrderId),
+                    stripeSessionId: object.id,
+                    userId: object.metadata?.userId,
+                });
+                if (order) await markExpired(db, order._id);
+            }
             break;
 
         case "checkout.session.async_payment_failed":
-            if (validOrderId) await markPaymentFailed(db, { _id: new ObjectId(validOrderId) });
+            if (validOrderId) {
+                await markPaymentFailed(db, {
+                    _id: new ObjectId(validOrderId),
+                    stripeSessionId: object.id,
+                    userId: object.metadata?.userId,
+                });
+            }
             break;
 
         case "payment_intent.payment_failed":
             if (validOrderId) {
                 await markPaymentFailed(
                     db,
-                    { _id: new ObjectId(validOrderId) },
+                    { _id: new ObjectId(validOrderId), userId: object.metadata?.userId },
                     object.last_payment_error?.message || "Payment failed"
                 );
             }
@@ -255,7 +313,25 @@ async function processEvent(db, event) {
 
         case "charge.refunded":
             if (object.payment_intent) {
-                await markRefunded(db, { paymentIntentId: object.payment_intent }, { note: "Payment refunded via Stripe" });
+                if (object.refunded || object.amount_refunded >= object.amount) {
+                    await markRefunded(
+                        db,
+                        { paymentIntentId: object.payment_intent },
+                        { note: "Payment refunded via Stripe", allowNeedsReview: true }
+                    );
+                } else {
+                    await db.collection("orders").updateOne(
+                        {
+                            paymentIntentId: object.payment_intent,
+                            paymentStatus: "paid",
+                            $expr: { $lt: [{ $ifNull: ["$amountRefunded", 0] }, object.amount_refunded] },
+                        },
+                        {
+                            $set: { partialRefunded: true, amountRefunded: object.amount_refunded, updatedAt: new Date() },
+                            $push: { timeline: { status: "processing", note: "A partial refund was issued via Stripe", at: new Date() } },
+                        }
+                    );
+                }
             }
             break;
 
@@ -272,23 +348,39 @@ export async function refundOrder(req, res) {
     if (!order) throw new HttpError(404, "Order not found");
     if (order.seeded) throw new HttpError(409, "This is a seeded demo order with no real Stripe payment to refund.");
     if (order.paymentStatus === "refunded") throw new HttpError(409, "This order is already refunded.");
-    if (order.paymentStatus !== "paid" || !order.paymentIntentId) {
-        throw new HttpError(409, "Only paid Stripe orders can be refunded.");
+    const verificationRefund = order.paymentStatus === "pending" && order.needsReview && order.paymentIntentId;
+    if ((!verificationRefund && order.paymentStatus !== "paid") || !order.paymentIntentId) {
+        throw new HttpError(409, "Only paid or payment-review Stripe orders can be refunded.");
     }
 
+    let refundAmount = Math.max(0, toCents(order.total) - (order.amountRefunded || 0));
+    if (verificationRefund) {
+        const paymentIntent = await getStripe().paymentIntents.retrieve(order.paymentIntentId);
+        if (paymentIntent.status !== "succeeded" || !paymentIntent.amount_received) {
+            throw new HttpError(409, "Stripe has not confirmed a refundable payment for this order.");
+        }
+        refundAmount = paymentIntent.amount_received;
+    } else if (refundAmount === 0) {
+        throw new HttpError(409, "This order has no refundable balance.");
+    }
+
+    const idempotencyKey = verificationRefund
+        ? `refund_${_id}_review_${refundAmount}`
+        : `refund_${_id}_${order.amountRefunded || 0}_${refundAmount}`;
     const refund = await getStripe().refunds.create(
         {
             payment_intent: order.paymentIntentId,
-            amount: toCents(order.total),
+            amount: refundAmount,
             reason: "requested_by_customer",
             metadata: { orderId: String(_id), note: req.valid.body.reason || "" },
         },
-        { idempotencyKey: `refund_${_id}` }
+        { idempotencyKey }
     );
 
     const updated = await markRefunded(db, { _id }, {
         refundId: refund.id,
         note: req.valid.body.reason ? `Refunded: ${req.valid.body.reason}` : "Refunded by admin",
+        allowNeedsReview: Boolean(verificationRefund),
     });
 
     res.json({

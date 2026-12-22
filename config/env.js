@@ -8,7 +8,7 @@ export const env = {
     port,
     mongoUri: process.env.MONGODB_URI,
     dbName: process.env.DB_NAME || "shopsphere",
-    clientUrl: (process.env.CLIENT_URL || "http://localhost:5173").replace(/\/+$/, ""),
+    clientUrl: (process.env.CLIENT_URL || "http://localhost:3000").replace(/\/+$/, ""),
     authUrl: (process.env.BETTER_AUTH_URL || `http://localhost:${port}`).replace(/\/+$/, ""),
     authSecret: process.env.BETTER_AUTH_SECRET,
     googleClientId: process.env.GOOGLE_CLIENT_ID,

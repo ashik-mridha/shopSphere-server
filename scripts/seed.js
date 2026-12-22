@@ -3,11 +3,8 @@ import { auth } from "../config/auth.js";
 import { connectDB, closeDB } from "../config/database.js";
 import { importCatalog, loadCatalog } from "../lib/catalog.js";
 
-const DEMO_PASSWORD = process.env.SEED_DEMO_PASSWORD || "Demo@12345";
-const ADMIN_PASSWORD = process.env.SEED_ADMIN_PASSWORD || "Admin@12345";
-
-// Products and categories come from seed-data/*.json (see lib/catalog.js); this script adds demo users, orders and reviews on top.
-const { products, categories } = loadCatalog();
+const DEMO_PASSWORD = process.env.SEED_DEMO_PASSWORD;
+const ADMIN_PASSWORD = process.env.SEED_ADMIN_PASSWORD;
 
 const coupons = [
     { code: "WELCOME10", type: "percent", value: 10, minSubtotal: 30, maxUses: 0, active: true, public: true, description: "10% off your first order over $30" },
@@ -66,6 +63,17 @@ async function ensureUser(db, { name, email, password, role }) {
 }
 
 async function main() {
+    if (process.env.NODE_ENV === "production") {
+        throw new Error("Demo seeding is disabled in production. Use catalog:import and create an admin with make-admin.");
+    }
+    for (const [name, password] of [["SEED_ADMIN_PASSWORD", ADMIN_PASSWORD], ["SEED_DEMO_PASSWORD", DEMO_PASSWORD]]) {
+        if (!password || password.length < 12) {
+            throw new Error(`${name} must be set to a unique password with at least 12 characters before running seed.`);
+        }
+    }
+    // Load seed files only after the production guard and local password checks.
+    const { products, categories } = loadCatalog();
+
     const db = await connectDB();
     const now = new Date();
 
@@ -186,8 +194,8 @@ async function main() {
     }
 
     console.log(`Seed complete: ${categories.length} categories, ${products.length} products, ${coupons.length} coupons, ${faqs.length} FAQs, ${orderPlan.length} demo orders.`);
-    console.log("Demo admin : admin@shopsphere.demo  (password from SEED_ADMIN_PASSWORD, default in README)");
-    console.log("Demo user  : user@shopsphere.demo   (password from SEED_DEMO_PASSWORD, default in README)");
+    console.log("Demo admin : admin@shopsphere.demo  (password from SEED_ADMIN_PASSWORD)");
+    console.log("Demo user  : user@shopsphere.demo   (password from SEED_DEMO_PASSWORD)");
     await closeDB();
 }
 

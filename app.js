@@ -7,7 +7,7 @@ import { env } from "./config/env.js";
 import { auth } from "./config/auth.js";
 import apiRoutes from "./routes/index.js";
 import { handleWebhook } from "./controllers/paymentController.js";
-import { authLimiter } from "./middleware/rateLimit.js";
+import { authLimiter, webhookLimiter } from "./middleware/rateLimit.js";
 import { errorHandler, notFound } from "./middleware/errorHandler.js";
 
 const app = express();
@@ -20,7 +20,7 @@ app.use(cors({ origin: env.clientUrl, credentials: true }));
 
 // Stripe needs the exact raw bytes to verify its signature, so this route MUST be
 // registered before express.json() parses (and consumes) the body.
-app.post("/api/payments/webhook", express.raw({ type: "application/json" }), handleWebhook);
+app.post("/api/payments/webhook", webhookLimiter, express.raw({ type: "application/json", limit: "1mb" }), handleWebhook);
 
 // Better Auth parses its own body, so it also sits before express.json().
 app.use("/api/auth", authLimiter);

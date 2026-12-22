@@ -3,11 +3,20 @@ import { HttpError, col, escapeRegex, pageMeta, parsePagination, toObjectId } fr
 
 export const userUpdateSchema = z
     .object({
-        role: z.enum(["user", "admin"]).optional(),
+        role: z.enum(["user", "seller", "admin"]).optional(),
         banned: z.boolean().optional(),
         banReason: z.string().trim().max(200).optional(),
     })
     .refine((v) => v.role !== undefined || v.banned !== undefined, { message: "Nothing to update" });
+
+export const userQuerySchema = z.object({
+    page: z.coerce.number().int().min(1).optional(),
+    limit: z.coerce.number().int().min(1).max(50).optional(),
+    q: z.string().trim().max(100).optional(),
+    role: z.enum(["all", "user", "seller", "admin"]).optional().default("all"),
+    status: z.enum(["all", "active", "blocked"]).optional().default("all"),
+    sort: z.enum(["newest", "oldest", "name"]).optional().default("newest"),
+});
 
 const SORTS = {
     newest: { createdAt: -1 },
@@ -16,17 +25,17 @@ const SORTS = {
 };
 
 export async function getUsers(req, res) {
-    const { page, limit, skip } = parsePagination(req.query, { defaultLimit: 10, maxLimit: 50 });
+    const query = req.valid.query;
+    const { page, limit, skip } = parsePagination(query, { defaultLimit: 10, maxLimit: 50 });
     const filter = {};
 
-    if (["admin", "user"].includes(req.query.role)) {
-        filter.role = req.query.role === "user" ? { $ne: "admin" } : "admin";
-    }
-    if (req.query.status === "blocked") filter.banned = true;
-    if (req.query.status === "active") filter.banned = { $ne: true };
+    if (["admin", "seller"].includes(query.role)) filter.role = query.role;
+    if (query.role === "user") filter.role = { $in: ["user", null] };
+    if (query.status === "blocked") filter.banned = true;
+    if (query.status === "active") filter.banned = { $ne: true };
 
-    if (typeof req.query.q === "string" && req.query.q.trim()) {
-        const rx = new RegExp(escapeRegex(req.query.q.trim().slice(0, 100)), "i");
+    if (query.q) {
+        const rx = new RegExp(escapeRegex(query.q), "i");
         filter.$or = [{ name: rx }, { email: rx }];
     }
 
@@ -35,7 +44,7 @@ export async function getUsers(req, res) {
         users
             .find(filter)
             .project({ name: 1, email: 1, role: 1, image: 1, banned: 1, banReason: 1, emailVerified: 1, createdAt: 1 })
-            .sort(SORTS[req.query.sort] || SORTS.newest)
+            .sort(SORTS[query.sort])
             .skip(skip)
             .limit(limit)
             .toArray(),
@@ -46,7 +55,25 @@ export async function getUsers(req, res) {
     const orderStats = await col(req, "orders")
         .aggregate([
             { $match: { userId: { $in: ids }, paymentStatus: "paid" } },
-            { $group: { _id: "$userId", orders: { $sum: 1 }, spent: { $sum: "$total" } } },
+            {
+                $group: {
+                    _id: "$userId",
+                    orders: { $sum: 1 },
+                    spent: {
+                        $sum: {
+                            $max: [
+                                0,
+                                {
+                                    $subtract: [
+                                        "$total",
+                                        { $divide: [{ $ifNull: ["$amountRefunded", 0] }, 100] },
+                                    ],
+                                },
+                            ],
+                        },
+                    },
+                },
+            },
         ])
         .toArray();
     const statsById = new Map(orderStats.map((s) => [s._id, s]));
@@ -72,6 +99,17 @@ export async function updateUser(req, res) {
     }
 
     const { role, banned, banReason } = req.valid.body;
+    if (role === "admin") {
+        throw new HttpError(403, "Admin roles can only be assigned through the trusted administrative setup process.");
+    }
+
+    const users = col(req, "user");
+    const existing = await users.findOne({ _id: id }, { projection: { role: 1 } });
+    if (!existing) throw new HttpError(404, "User not found");
+    if (existing.role === "admin") {
+        throw new HttpError(403, "Admin accounts cannot be modified through user management.");
+    }
+
     const set = { updatedAt: new Date() };
     if (role) set.role = role;
     if (banned !== undefined) {
@@ -79,8 +117,8 @@ export async function updateUser(req, res) {
         set.banReason = banned ? banReason || "Blocked by an administrator" : null;
     }
 
-    const updated = await col(req, "user").findOneAndUpdate({ _id: id }, { $set: set }, { returnDocument: "after" });
-    if (!updated) throw new HttpError(404, "User not found");
+    const updated = await users.findOneAndUpdate({ _id: id, role: { $ne: "admin" } }, { $set: set }, { returnDocument: "after" });
+    if (!updated) throw new HttpError(409, "User account changed while you were editing it. Refresh and try again.");
 
     // a blocked user is signed out everywhere immediately
     if (banned) {

@@ -7,8 +7,14 @@ export async function getWishlist(req, res) {
     // keep most recently added first
     const order = new Map(ids.map((id, i) => [String(id), i]));
     products.sort((a, b) => order.get(String(b._id)) - order.get(String(a._id)));
+    const publicProducts = products.map((product) => {
+        const visible = { ...product };
+        delete visible.sellerId;
+        delete visible.reservedStock;
+        return visible;
+    });
 
-    res.json({ success: true, data: products, ids: ids.map(String) });
+    res.json({ success: true, data: publicProducts, ids: ids.map(String) });
 }
 
 export async function addToWishlist(req, res) {

@@ -1,6 +1,6 @@
 import express from "express";
 
-import { requireAuth, requireAdmin, optionalAuth } from "../middleware/auth.js";
+import { requireAuth, requireAdmin, requireSeller, optionalAuth } from "../middleware/auth.js";
 import { validate } from "../middleware/validate.js";
 import { paymentLimiter, publicWriteLimiter } from "../middleware/rateLimit.js";
 import { quoteSchema } from "../lib/pricing.js";
@@ -15,9 +15,14 @@ import * as coupons from "../controllers/couponController.js";
 import * as addresses from "../controllers/addressController.js";
 import * as engagement from "../controllers/engagementController.js";
 import * as orders from "../controllers/orderController.js";
+import { orderListQuerySchema } from "../controllers/orderController.js";
 import * as payments from "../controllers/paymentController.js";
 import * as stats from "../controllers/statsController.js";
 import * as adminUsers from "../controllers/adminUserController.js";
+import { userQuerySchema } from "../controllers/adminUserController.js";
+import * as seller from "../controllers/sellerController.js";
+import { sellerOrderQuerySchema, sellerOrderStatusSchema } from "../controllers/sellerController.js";
+import { adminReviewQuerySchema, myReviewQuerySchema, reviewUpdateSchema } from "../controllers/reviewController.js";
 
 const router = express.Router();
 
@@ -29,6 +34,9 @@ router.get("/products/:idOrSlug/related", products.getRelated);
 router.get("/products/:idOrSlug/reviews", optionalAuth, validate(reviews.reviewListQuerySchema, "query"), reviews.getProductReviews);
 router.get("/products/:idOrSlug/reviews/eligibility", optionalAuth, reviews.getReviewEligibility);
 router.post("/products/:idOrSlug/reviews", requireAuth, validate(reviews.reviewSchema), reviews.createReview);
+router.get("/my/reviews", requireAuth, validate(myReviewQuerySchema, "query"), reviews.getMyReviews);
+router.patch("/my/reviews/:id", requireAuth, validate(reviewUpdateSchema), reviews.updateMyReview);
+router.delete("/my/reviews/:id", requireAuth, reviews.deleteMyReview);
 
 router.get("/categories", categories.getCategories);
 router.get("/reviews/featured", reviews.getFeaturedReviews);
@@ -51,9 +59,10 @@ router.post("/addresses", requireAuth, validate(addresses.addressSchema), addres
 router.patch("/addresses/:id", requireAuth, validate(patchSchema(addresses.addressSchema)), addresses.updateAddress);
 router.delete("/addresses/:id", requireAuth, addresses.deleteAddress);
 
-router.get("/orders", requireAuth, orders.getMyOrders);
+router.get("/orders", requireAuth, validate(orderListQuerySchema, "query"), orders.getMyOrders);
 router.get("/orders/:id", requireAuth, orders.getOrder);
 router.post("/orders/:id/cancel", requireAuth, orders.cancelMyOrder);
+router.get("/account/stats", requireAuth, stats.getCustomerStats);
 
 // ---------- payments (webhook is mounted in app.js, before express.json) ----------
 router.post(
@@ -65,6 +74,22 @@ router.post(
 );
 router.get("/payments/session/:id", paymentLimiter, requireAuth, payments.getSessionStatus);
 router.post("/payments/:orderId/refund", paymentLimiter, requireAdmin, validate(payments.refundSchema), payments.refundOrder);
+
+// ---------- seller ----------
+const sellerRoutes = express.Router();
+sellerRoutes.use(requireSeller);
+sellerRoutes.get("/stats", seller.getSellerStats);
+sellerRoutes.get("/products", validate(products.listQuerySchema, "query"), products.getSellerProducts);
+sellerRoutes.post("/products", validate(products.productSchema), products.createProduct);
+sellerRoutes.patch("/products/:id", validate(products.productUpdateSchema), products.updateProduct);
+sellerRoutes.delete("/products/:id", products.deleteProduct);
+sellerRoutes.get("/orders", validate(sellerOrderQuerySchema, "query"), seller.getSellerOrders);
+sellerRoutes.patch(
+    "/orders/:orderId/items/:productId/status",
+    validate(sellerOrderStatusSchema),
+    seller.updateSellerOrderItemStatus
+);
+router.use("/seller", sellerRoutes);
 
 // ---------- admin ----------
 const admin = express.Router();
@@ -81,22 +106,30 @@ admin.post("/categories", validate(categories.categorySchema), categories.create
 admin.patch("/categories/:id", validate(patchSchema(categories.categorySchema)), categories.updateCategory);
 admin.delete("/categories/:id", categories.deleteCategory);
 
-admin.get("/orders", orders.getAdminOrders);
+admin.get("/orders", validate(orderListQuerySchema, "query"), orders.getAdminOrders);
 admin.patch("/orders/:id/status", validate(orders.orderStatusSchema), orders.updateOrderStatus);
 
-admin.get("/users", adminUsers.getUsers);
+admin.get("/users", validate(userQuerySchema, "query"), adminUsers.getUsers);
 admin.patch("/users/:id", validate(adminUsers.userUpdateSchema), adminUsers.updateUser);
 
-admin.get("/coupons", coupons.getCoupons);
+admin.get("/coupons", validate(coupons.couponQuerySchema, "query"), coupons.getCoupons);
 admin.post("/coupons", validate(coupons.couponSchema), coupons.createCoupon);
 admin.patch("/coupons/:id", validate(coupons.couponUpdateSchema), coupons.updateCoupon);
 admin.delete("/coupons/:id", coupons.deleteCoupon);
 
-admin.get("/messages", engagement.getMessages);
+admin.get("/messages", validate(engagement.messageQuerySchema, "query"), engagement.getMessages);
 admin.patch("/messages/:id", validate(engagement.messageStatusSchema), engagement.updateMessage);
 admin.delete("/messages/:id", engagement.deleteMessage);
 
-admin.get("/reviews", reviews.getAdminReviews);
+admin.get("/faqs", validate(engagement.faqQuerySchema, "query"), engagement.getAdminFaqs);
+admin.post("/faqs", validate(engagement.faqSchema), engagement.createFaq);
+admin.patch("/faqs/:id", validate(engagement.faqUpdateSchema), engagement.updateFaq);
+admin.delete("/faqs/:id", engagement.deleteFaq);
+
+admin.get("/newsletter", validate(engagement.newsletterQuerySchema, "query"), engagement.getNewsletterSubscriptions);
+admin.delete("/newsletter/:id", engagement.deleteNewsletterSubscription);
+
+admin.get("/reviews", validate(adminReviewQuerySchema, "query"), reviews.getAdminReviews);
 admin.patch("/reviews/:id", validate(reviews.reviewModerationSchema), reviews.moderateReview);
 admin.delete("/reviews/:id", reviews.deleteReview);
 

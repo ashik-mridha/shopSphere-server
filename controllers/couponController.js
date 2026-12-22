@@ -19,6 +19,10 @@ const percentMsg = { message: "Percent coupons cannot exceed 100", path: ["value
 
 export const couponSchema = base.refine(percentCheck, percentMsg);
 export const couponUpdateSchema = patchSchema(base).refine((c) => c.type === undefined || percentCheck(c) || c.value === undefined, percentMsg);
+export const couponQuerySchema = z.object({
+    page: z.coerce.number().int().min(1).optional(),
+    limit: z.coerce.number().int().min(1).max(50).optional(),
+});
 
 const normalize = (body) => ({
     ...body,
@@ -27,7 +31,7 @@ const normalize = (body) => ({
 });
 
 export async function getCoupons(req, res) {
-    const { page, limit, skip } = parsePagination(req.query, { defaultLimit: 10, maxLimit: 50 });
+    const { page, limit, skip } = parsePagination(req.valid.query, { defaultLimit: 10, maxLimit: 50 });
     const coupons = col(req, "coupons");
     const [items, total] = await Promise.all([
         coupons.find({}).sort({ createdAt: -1 }).skip(skip).limit(limit).toArray(),
@@ -38,17 +42,29 @@ export async function getCoupons(req, res) {
 
 export async function createCoupon(req, res) {
     const doc = { ...normalize(req.valid.body), usedCount: 0, createdAt: new Date() };
-    const result = await col(req, "coupons").insertOne(doc);
+    let result;
+    try {
+        result = await col(req, "coupons").insertOne(doc);
+    } catch (error) {
+        if (error.code === 11000) throw new HttpError(409, "A coupon with this code already exists.");
+        throw error;
+    }
     res.status(201).json({ success: true, message: "Coupon created", data: { ...doc, _id: result.insertedId } });
 }
 
 export async function updateCoupon(req, res) {
     const _id = toObjectId(req.params.id, "coupon ID");
-    const updated = await col(req, "coupons").findOneAndUpdate(
-        { _id },
-        { $set: { ...normalize(req.valid.body), updatedAt: new Date() } },
-        { returnDocument: "after" }
-    );
+    let updated;
+    try {
+        updated = await col(req, "coupons").findOneAndUpdate(
+            { _id },
+            { $set: { ...normalize(req.valid.body), updatedAt: new Date() } },
+            { returnDocument: "after" }
+        );
+    } catch (error) {
+        if (error.code === 11000) throw new HttpError(409, "A coupon with this code already exists.");
+        throw error;
+    }
     if (!updated) throw new HttpError(404, "Coupon not found");
     res.json({ success: true, message: "Coupon updated", data: updated });
 }

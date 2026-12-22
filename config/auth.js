@@ -1,6 +1,8 @@
 import { betterAuth } from "better-auth";
 import { mongodbAdapter } from "@better-auth/mongo-adapter";
 import { jwt, admin } from "better-auth/plugins";
+import { createAccessControl } from "better-auth/plugins/access";
+import { defaultStatements } from "better-auth/plugins/admin/access";
 import { MongoClient } from "mongodb";
 import { env } from "./env.js";
 
@@ -11,7 +13,7 @@ export const mongoClient = new MongoClient(env.mongoUri, {
 const authDb = mongoClient.db(env.dbName);
 
 const trustedOrigins = [env.clientUrl];
-if (!env.isProd) trustedOrigins.push("http://localhost:5173", "http://127.0.0.1:5173");
+if (!env.isProd) trustedOrigins.push("http://localhost:3000", "http://127.0.0.1:3000");
 
 // Same origin means the SPA host proxies /api/* to this server (BETTER_AUTH_URL == CLIENT_URL).
 const sameSite = new URL(env.authUrl).origin === new URL(env.clientUrl).origin;
@@ -22,11 +24,18 @@ if (env.isProd && /localhost|127\.0\.0\.1/.test(env.authUrl)) {
 if (env.isProd && !sameSite) {
     console.warn(
         "BETTER_AUTH_URL and CLIENT_URL are different origins: auth cookies are third-party, so browsers that block them " +
-            "will fail sign-in and Google login (state_mismatch). Recommended: BETTER_AUTH_URL = CLIENT_URL, frontend VITE_API_URL empty, /api/* rewritten to this server."
+            "will fail sign-in and Google login (state_mismatch). Recommended: BETTER_AUTH_URL = CLIENT_URL, NEXT_PUBLIC_API_URL empty, /api/* rewritten to this server."
     );
 }
 
 const hasGoogle = Boolean(env.googleClientId && env.googleClientSecret);
+const authAccessControl = createAccessControl(defaultStatements);
+const noAdminApiPermissions = authAccessControl.newRole({ user: [], session: [] });
+const authPluginRoles = {
+    admin: noAdminApiPermissions,
+    seller: noAdminApiPermissions,
+    user: noAdminApiPermissions,
+};
 
 export const auth = betterAuth({
     database: mongodbAdapter(authDb, { client: mongoClient }),
@@ -54,9 +63,21 @@ export const auth = betterAuth({
     //    first-party cookies, SameSite=Lax. This is the recommended production setup.
     //  - API on a different site: SameSite=None; Secure so the cookie can be sent cross-site. Browsers that block
     //    third-party cookies (Safari, Chrome incognito) will still drop it, so prefer the rewrite setup.
-    advanced: env.isProd && !sameSite
-        ? { defaultCookieAttributes: { sameSite: "none", secure: true } }
+    advanced: env.isProd
+        ? {
+            useSecureCookies: true,
+            defaultCookieAttributes: { sameSite: sameSite ? "lax" : "none", secure: true },
+        }
         : {},
 
-    plugins: [admin(), jwt()],
+    plugins: [
+        // Role and account administration is handled by the validated ShopSphere API, not Better Auth's admin endpoints.
+        admin({ roles: authPluginRoles, adminRoles: ["admin"] }),
+        jwt({
+            jwt: {
+                expirationTime: "15m",
+                definePayload: ({ session }) => ({ sid: session.id }),
+            },
+        }),
+    ],
 });

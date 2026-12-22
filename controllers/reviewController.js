@@ -1,10 +1,31 @@
 import { z } from "zod";
 import { HttpError, col, escapeRegex, pageMeta, parsePagination, toObjectId, isObjectId } from "../lib/http.js";
+import { patchSchema } from "../lib/zodUtils.js";
 
 export const reviewSchema = z.object({
     rating: z.number().int().min(1).max(5),
     title: z.string().trim().max(100).optional().default(""),
     comment: z.string().trim().min(10, "Please write at least 10 characters").max(2000),
+});
+
+export const reviewUpdateSchema = patchSchema(reviewSchema).refine((review) => Object.keys(review).length > 0, {
+    message: "Nothing to update",
+});
+
+export const myReviewQuerySchema = z.object({
+    page: z.coerce.number().int().min(1).optional(),
+    limit: z.coerce.number().int().min(1).max(30).optional(),
+    sort: z.enum(["newest", "oldest", "highest", "lowest"]).optional().default("newest"),
+    status: z.enum(["all", "approved", "hidden"]).optional().default("all"),
+});
+
+export const adminReviewQuerySchema = z.object({
+    page: z.coerce.number().int().min(1).optional(),
+    limit: z.coerce.number().int().min(1).max(50).optional(),
+    q: z.string().trim().max(100).optional(),
+    status: z.enum(["all", "approved", "hidden"]).optional().default("all"),
+    rating: z.coerce.number().int().min(1).max(5).optional(),
+    sort: z.enum(["newest", "rating"]).optional().default("newest"),
 });
 
 export const reviewListQuerySchema = z.object({
@@ -15,6 +36,7 @@ export const reviewListQuerySchema = z.object({
 
 const REVIEW_SORTS = {
     newest: { createdAt: -1 },
+    oldest: { createdAt: 1 },
     highest: { rating: -1, createdAt: -1 },
     lowest: { rating: 1, createdAt: -1 },
     helpful: { helpfulCount: -1, createdAt: -1 },
@@ -146,6 +168,45 @@ export async function createReview(req, res) {
     }
 }
 
+export async function getMyReviews(req, res) {
+    const query = req.valid.query;
+    const { page, limit, skip } = parsePagination(query, { defaultLimit: 10, maxLimit: 30 });
+    const filter = { userId: req.user.id };
+    if (query.status !== "all") filter.status = query.status;
+    const reviews = col(req, "reviews");
+    const [items, total] = await Promise.all([
+        reviews.find(filter).sort(REVIEW_SORTS[query.sort]).skip(skip).limit(limit).toArray(),
+        reviews.countDocuments(filter),
+    ]);
+    res.json({
+        success: true,
+        data: items.map((review) => publicReview(review, req.user.id)),
+        pagination: pageMeta(total, page, limit),
+    });
+}
+
+export async function updateMyReview(req, res) {
+    const _id = toObjectId(req.params.id, "review ID");
+    const updated = await col(req, "reviews").findOneAndUpdate(
+        { _id, userId: req.user.id },
+        { $set: { ...req.valid.body, updatedAt: new Date() } },
+        { returnDocument: "after" }
+    );
+    if (!updated) throw new HttpError(404, "Review not found");
+    await recomputeRating(req.app.locals.db, updated.productId);
+    res.json({ success: true, message: "Review updated", data: publicReview(updated, req.user.id) });
+}
+
+export async function deleteMyReview(req, res) {
+    const removed = await col(req, "reviews").findOneAndDelete({
+        _id: toObjectId(req.params.id, "review ID"),
+        userId: req.user.id,
+    });
+    if (!removed) throw new HttpError(404, "Review not found");
+    await recomputeRating(req.app.locals.db, removed.productId);
+    res.json({ success: true, message: "Review deleted" });
+}
+
 // Homepage testimonials: best recent verified reviews
 export async function getFeaturedReviews(req, res) {
     const items = await col(req, "reviews")
@@ -158,16 +219,17 @@ export async function getFeaturedReviews(req, res) {
 
 // ---- admin moderation ----
 export async function getAdminReviews(req, res) {
-    const { page, limit, skip } = parsePagination(req.query, { defaultLimit: 10, maxLimit: 50 });
+    const query = req.valid.query;
+    const { page, limit, skip } = parsePagination(query, { defaultLimit: 10, maxLimit: 50 });
     const filter = {};
-    if (["approved", "hidden"].includes(req.query.status)) filter.status = req.query.status;
-    if (req.query.rating) filter.rating = Number(req.query.rating);
-    if (typeof req.query.q === "string" && req.query.q.trim()) {
-        const rx = new RegExp(escapeRegex(req.query.q.trim().slice(0, 100)), "i");
+    if (query.status !== "all") filter.status = query.status;
+    if (query.rating) filter.rating = query.rating;
+    if (query.q) {
+        const rx = new RegExp(escapeRegex(query.q), "i");
         filter.$or = [{ comment: rx }, { userName: rx }, { productTitle: rx }];
     }
     const reviews = col(req, "reviews");
-    const sort = req.query.sort === "rating" ? { rating: -1, createdAt: -1 } : { createdAt: -1 };
+    const sort = query.sort === "rating" ? { rating: -1, createdAt: -1 } : { createdAt: -1 };
     const [items, total] = await Promise.all([
         reviews.find(filter).sort(sort).skip(skip).limit(limit).toArray(),
         reviews.countDocuments(filter),
