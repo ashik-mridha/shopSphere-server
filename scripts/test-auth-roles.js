@@ -15,6 +15,7 @@ const orderPrefix = `PHASE1-${suffix}-`;
 let db;
 let server;
 let categoryId;
+let missingRoleEmail;
 let faqQuestion;
 let newsletterEmail;
 let couponCode;
@@ -46,14 +47,15 @@ async function request(path, { method = "GET", body, token, cookie } = {}) {
     return { status: response.status, data, cookie: cookieHeader(response) };
 }
 
-async function register(email) {
+async function register(email, accountType = "customer") {
     const response = await request("/auth/sign-up/email", {
         method: "POST",
-        body: { name: `Phase 1 ${email.split("-")[1]}`, email, password },
+        body: { name: `Phase 1 ${email.split("-")[1]}`, email, password, accountType },
     });
     assert.ok(response.status < 300, `Registration failed (${response.status}): ${response.data?.message || "unknown error"}`);
     const user = response.data?.user || response.data?.data?.user;
     assert.ok(user?.id, "Registration response did not include the account ID.");
+    assert.equal(user.role, accountType, "Registration response did not include the selected role.");
     assert.ok(response.cookie, "Registration did not issue an authentication cookie.");
     return { id: user.id, cookie: response.cookie };
 }
@@ -86,18 +88,29 @@ async function main() {
         await once(server, "listening");
         apiBase = `http://127.0.0.1:${server.address().port}`;
     }
-    const [adminAccount, sellerAccount, otherAccount] = await Promise.all(emails.slice(0, 3).map(register));
+    missingRoleEmail = `phase1-missing-role-${suffix}@shopsphere.test`;
+    await expectStatus("/auth/sign-up/email", 400, {
+        method: "POST",
+        body: { name: "Missing account type", email: missingRoleEmail, password },
+    });
+    assert.equal(await db.collection("user").findOne({ email: missingRoleEmail }), null, "Signup without an account type must not create a user.");
+    await expectStatus("/auth/sign-in/social", 400, {
+        method: "POST",
+        body: { provider: "google", additionalData: { registrationRole: "admin" } },
+    });
+    const [adminAccount, sellerAccount, otherAccount] = await Promise.all([
+        register(emails[0]),
+        register(emails[1]),
+        register(emails[2], "seller"),
+    ]);
+    assert.equal((await db.collection("user").findOne({ email: emails[0] }))?.role, "customer", "Customer registration must persist the customer role.");
+    assert.equal((await db.collection("user").findOne({ email: emails[2] }))?.role, "seller", "Seller registration must persist the seller role.");
     const selfAdminAttempt = await request("/auth/sign-up/email", {
         method: "POST",
-        body: { name: "Phase 1 Self Admin", email: emails[3], password, role: "admin" },
+        body: { name: "Phase 1 Self Admin", email: emails[3], password, accountType: "customer", role: "admin" },
     });
-    if (selfAdminAttempt.status < 300) {
-        const user = selfAdminAttempt.data?.user || selfAdminAttempt.data?.data?.user;
-        assert.ok(user?.id, "Self-admin signup did not return the created account.");
-    } else {
-        assert.ok(selfAdminAttempt.status >= 400, "Unexpected response to self-admin role assignment.");
-        await register(emails[3]);
-    }
+    assert.equal(selfAdminAttempt.status, 400, "Public signup must reject a directly submitted role.");
+    await register(emails[3]);
     const selfAdminRecord = await db.collection("user").findOne({ email: emails[3] });
     assert.notEqual(selfAdminRecord?.role, "admin", "Public signup must not allow a user to assign the admin role.");
     const protectedAdminAccount = await register(emails[4]);
@@ -121,7 +134,11 @@ async function main() {
         body: { userId: selfAdminRecord._id.toString(), data: { role: "admin" } },
     });
     let sellerToken = await login(emails[1]);
+    const selectedSellerToken = await login(emails[2]);
     const customerToken = await login(emails[3]);
+    assert.equal(JSON.parse(Buffer.from(customerToken.split(".")[1], "base64url").toString("utf8")).role, "customer");
+    assert.equal(JSON.parse(Buffer.from(selectedSellerToken.split(".")[1], "base64url").toString("utf8")).role, "seller");
+    assert.equal(JSON.parse(Buffer.from(adminToken.split(".")[1], "base64url").toString("utf8")).role, "admin");
 
     await expectStatus("/orders", 401);
     await expectStatus("/orders", 401, { token: "not.a.jwt" });
@@ -131,6 +148,7 @@ async function main() {
     assert.equal(sellerRoleFilter.status, 200, "Admin user role filtering should succeed.");
     assert.ok(sellerRoleFilter.data.data.every((user) => user.role === "seller"), "Admin user role filtering should be applied on the server.");
     await expectStatus("/admin/stats", 403, { token: sellerToken });
+    await expectStatus("/seller/stats", 200, { token: selectedSellerToken });
     await expectStatus("/admin/users", 403, { token: customerToken });
     await expectStatus("/seller/stats", 403, { token: sellerToken });
     await expectStatus("/seller/stats", 403, { token: customerToken });
@@ -567,8 +585,9 @@ try {
 } finally {
     if (server) await new Promise((resolve) => server.close(resolve));
     if (db) {
-        const userIds = emails.map((email) => email).concat(
-            await db.collection("user").find({ email: { $in: emails } }, { projection: { _id: 1 } }).map((user) => String(user._id)).toArray()
+        const cleanupEmails = [...emails, ...(missingRoleEmail ? [missingRoleEmail] : [])];
+        const userIds = cleanupEmails.concat(
+            await db.collection("user").find({ email: { $in: cleanupEmails } }, { projection: { _id: 1 } }).map((user) => String(user._id)).toArray()
         );
         const objectIds = userIds.filter((id) => ObjectId.isValid(id)).map((id) => new ObjectId(id));
         await Promise.all([
@@ -576,7 +595,7 @@ try {
             db.collection("products").deleteMany({ sellerId: { $in: userIds } }),
             db.collection("session").deleteMany({ userId: { $in: [...userIds, ...objectIds] } }),
             db.collection("account").deleteMany({ userId: { $in: [...userIds, ...objectIds] } }),
-            db.collection("user").deleteMany({ email: { $in: emails } }),
+            db.collection("user").deleteMany({ email: { $in: cleanupEmails } }),
             ...(faqQuestion ? [db.collection("faqs").deleteOne({ question: faqQuestion })] : []),
             ...(newsletterEmail ? [db.collection("newsletter").deleteOne({ email: newsletterEmail })] : []),
             ...(categoryId ? [db.collection("categories").deleteOne({ _id: categoryId })] : []),

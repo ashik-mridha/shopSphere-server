@@ -3,7 +3,7 @@ import { HttpError, col, escapeRegex, pageMeta, parsePagination, toObjectId } fr
 
 export const userUpdateSchema = z
     .object({
-        role: z.enum(["user", "seller", "admin"]).optional(),
+        role: z.enum(["user", "customer", "seller", "admin"]).optional(),
         banned: z.boolean().optional(),
         banReason: z.string().trim().max(200).optional(),
     })
@@ -13,7 +13,7 @@ export const userQuerySchema = z.object({
     page: z.coerce.number().int().min(1).optional(),
     limit: z.coerce.number().int().min(1).max(50).optional(),
     q: z.string().trim().max(100).optional(),
-    role: z.enum(["all", "user", "seller", "admin"]).optional().default("all"),
+    role: z.enum(["all", "user", "customer", "seller", "admin"]).optional().default("all"),
     status: z.enum(["all", "active", "blocked"]).optional().default("all"),
     sort: z.enum(["newest", "oldest", "name"]).optional().default("newest"),
 });
@@ -30,7 +30,7 @@ export async function getUsers(req, res) {
     const filter = {};
 
     if (["admin", "seller"].includes(query.role)) filter.role = query.role;
-    if (query.role === "user") filter.role = { $in: ["user", null] };
+    if (query.role === "customer" || query.role === "user") filter.role = { $in: ["customer", "user", null] };
     if (query.status === "blocked") filter.banned = true;
     if (query.status === "active") filter.banned = { $ne: true };
 

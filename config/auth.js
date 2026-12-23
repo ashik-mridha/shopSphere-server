@@ -5,6 +5,7 @@ import { createAccessControl } from "better-auth/plugins/access";
 import { defaultStatements } from "better-auth/plugins/admin/access";
 import { MongoClient } from "mongodb";
 import { env } from "./env.js";
+import { registrationRolesPlugin } from "./registrationRoles.js";
 
 export const mongoClient = new MongoClient(env.mongoUri, {
     serverSelectionTimeoutMS: 10000,
@@ -34,6 +35,7 @@ const noAdminApiPermissions = authAccessControl.newRole({ user: [], session: [] 
 const authPluginRoles = {
     admin: noAdminApiPermissions,
     seller: noAdminApiPermissions,
+    customer: noAdminApiPermissions,
     user: noAdminApiPermissions,
 };
 
@@ -73,10 +75,11 @@ export const auth = betterAuth({
     plugins: [
         // Role and account administration is handled by the validated ShopSphere API, not Better Auth's admin endpoints.
         admin({ roles: authPluginRoles, adminRoles: ["admin"] }),
+        registrationRolesPlugin,
         jwt({
             jwt: {
                 expirationTime: "15m",
-                definePayload: ({ session }) => ({ sid: session.id }),
+                definePayload: ({ session, user }) => ({ sid: session.id, role: user.role || "user" }),
             },
         }),
     ],

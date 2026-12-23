@@ -20,7 +20,7 @@ export async function getPublicStats(req, res) {
     const [products, categories, customers, reviews, ratingAgg, delivered] = await Promise.all([
         db.collection("products").countDocuments({ status: "active" }),
         db.collection("categories").countDocuments({}),
-        db.collection("user").countDocuments({ role: { $in: ["user", null] } }),
+        db.collection("user").countDocuments({ role: { $in: ["customer", "user", null] } }),
         db.collection("reviews").countDocuments({ status: "approved" }),
         db.collection("reviews").aggregate([{ $match: { status: "approved" } }, { $group: { _id: null, avg: { $avg: "$rating" } } }]).toArray(),
         db.collection("orders").countDocuments({ status: "delivered", ...LIVE }),
@@ -177,7 +177,7 @@ export async function getAdminStats(req, res) {
             .toArray(),
         Promise.all([
             col(req, "user").countDocuments({}),
-            col(req, "user").countDocuments({ role: { $in: ["user", null] } }),
+            col(req, "user").countDocuments({ role: { $in: ["customer", "user", null] } }),
             col(req, "user").countDocuments({ role: "seller" }),
             col(req, "products").countDocuments(LIVE),
             col(req, "products").countDocuments({ stock: { $lte: 5 }, ...LIVE }),
